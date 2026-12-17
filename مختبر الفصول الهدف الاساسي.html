@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>مختبر الفصول التفاعلي (WebAR)</title>
+<meta name="claude:search" content="نشاط تعليمي تفاعلي بالعربية يعرض الشمس والأرض بميل محور 23.5 درجة فوق صورة الكاميرا بالواقع المعزز. يستكشف الطالب الفصول في نصفي الكرة الأرضية ثم يجيب عن تحدٍّ من خمسة أسئلة بشرط إتقان 80 بالمئة. يشبه محاكيات الفصول والمدار الأرضي.">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  :root { color-scheme: dark; }
+  html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'Cairo', system-ui, sans-serif; background: #070b1a; color: #fff; }
+  #camera-feed { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; display: none; }
+  #canvas-container { position: fixed; inset: 0; z-index: 1; touch-action: none; }
+  #start-overlay { position: fixed; inset: 0; z-index: 30; background: radial-gradient(circle at center, rgba(16,26,62,.96), rgba(5,8,22,.98)); display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+  .start-card { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.2); backdrop-filter: blur(14px); border-radius: 24px; padding: 28px 24px; max-width: 400px; width: 100%; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+  .start-card h1 { font-size: 1.5rem; margin-bottom: 10px; color: #ffd166; }
+  .start-card p { font-size: .95rem; line-height: 1.7; color: #e2e8f0; margin-bottom: 18px; }
+  .btn { width: 100%; border: none; border-radius: 14px; padding: 13px 18px; font-family: inherit; font-size: 1rem; font-weight: 700; cursor: pointer; margin-bottom: 10px; color: #fff; }
+  .btn:active { transform: scale(.97); }
+  .btn-primary { background: linear-gradient(135deg, #f59e0b, #ea580c); }
+  .btn-secondary { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25); }
+  #top-bar { position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; z-index: 10; display: flex; justify-content: space-between; align-items: center; gap: 8px; pointer-events: none; }
+  #top-bar > div:last-child { flex-wrap: wrap; justify-content: flex-end; }
+  .pill { pointer-events: auto; background: rgba(10,15,35,.75); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.18); border-radius: 999px; padding: 7px 14px; font-size: .85rem; font-weight: 700; }
+  .icon-btn { pointer-events: auto; background: rgba(10,15,35,.78); border: 1px solid rgba(255,255,255,.2); color: #fff; border-radius: 999px; padding: 7px 12px; font-family: inherit; font-size: .82rem; font-weight: 700; cursor: pointer; }
+  #bottom-panel { position: fixed; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: 12px; right: 12px; z-index: 10; max-width: 520px; margin: 0 auto; background: rgba(10,15,35,.84); backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,.18); border-radius: 20px; padding: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.45); }
+  .tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+  .tab { flex: 1; padding: 8px; border-radius: 12px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #cbd5e1; font-family: inherit; font-weight: 700; font-size: .9rem; cursor: pointer; }
+  .tab.active { background: #2563eb; color: #fff; border-color: #60a5fa; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .chip { padding: 8px 6px; border-radius: 11px; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.08); color: #fff; font-family: inherit; font-size: .82rem; font-weight: 700; cursor: pointer; text-align: center; }
+  .chip.active { background: #f59e0b; color: #0f172a; border-color: #fde68a; }
+  .info-text { font-size: .85rem; color: #fde68a; text-align: center; margin: 8px 0 6px; line-height: 1.6; }
+  .feedback { margin-top: 8px; padding: 8px 10px; border-radius: 10px; font-size: .85rem; font-weight: 700; text-align: center; display: none; }
+  .feedback.ok { display: block; background: rgba(16,185,129,.25); border: 1px solid #34d399; color: #a7f3d0; }
+  .feedback.bad { display: block; background: rgba(239,68,68,.25); border: 1px solid #f87171; color: #fecaca; }
+  #toast { position: fixed; top: calc(64px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; z-index: 20; margin: 0 auto; max-width: 420px; background: rgba(239,68,68,.9); border-radius: 12px; padding: 10px 14px; font-size: .85rem; font-weight: 700; text-align: center; display: none; }
+  #result-modal { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.75); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 20px; }
+  .modal-card { background: #101935; border: 1px solid rgba(255,255,255,.22); border-radius: 22px; padding: 26px; max-width: 380px; width: 100%; text-align: center; }
+  .badge { font-size: 3rem; margin-bottom: 8px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<video id="camera-feed" autoplay playsinline muted></video>
+<div id="canvas-container"></div>
+<div id="toast"></div>
+
+<div id="start-overlay">
+  <div class="start-card">
+    <h1>🌍 مختبر الفصول التفاعلي</h1>
+    <p>وجّه كاميرا جهازك نحو مكان واسع لتشاهد <strong>الشمس والأرض بميل محور 23.5°</strong>. حرّك المشهد بإصبعك لتستنتج الفصل السائد في كل نصف، وحقّق <strong>80% فأكثر</strong> في التحدي!</p>
+    <button class="btn btn-primary" id="btn-cam">📷 تشغيل الكاميرا</button>
+    <button class="btn btn-secondary" id="btn-space">🌌 المتابعة بالخلفية الفضائية</button>
+  </div>
+</div>
+
+<div id="top-bar">
+  <div class="pill" id="score-pill">🧭 وضع الاستكشاف</div>
+  <div style="display:flex; gap:6px;">
+    <button class="icon-btn" id="btn-360">🧭 360°</button>
+      <button class="icon-btn" id="btn-switch">🔄 الكاميرا</button>
+    <button class="icon-btn" id="btn-reset">🎯 توسيط</button>
+  </div>
+</div>
+
+<div id="bottom-panel">
+  <div class="tabs">
+    <button class="tab active" id="tab-explore">🔍 الاستكشاف الحر</button>
+    <button class="tab" id="tab-quiz">🏆 تحدي الفصول (80%)</button>
+  </div>
+  <div id="explore-controls">
+    <div class="grid-4" id="station-chips" style="margin-bottom:8px;">
+      <button class="chip active" data-i="0">يونيو</button>
+      <button class="chip" data-i="1">سبتمبر</button>
+      <button class="chip" data-i="2">ديسمبر</button>
+      <button class="chip" data-i="3">مارس</button>
+    </div>
+    <div class="grid-2">
+      <button class="chip active" id="pin-north">📍 النصف الشمالي</button>
+      <button class="chip" id="pin-south">📍 النصف الجنوبي</button>
+    </div>
+    <div class="info-text" id="explore-info"></div>
+  </div>
+  <div id="quiz-controls" class="hidden">
+    <div class="info-text" id="quiz-question" style="margin-top:0;"></div>
+    <div class="grid-4" id="answer-chips">
+      <button class="chip" data-a="summer">☀️ صيف</button>
+      <button class="chip" data-a="winter">❄️ شتاء</button>
+      <button class="chip" data-a="spring">🌸 ربيع</button>
+      <button class="chip" data-a="autumn">🍂 خريف</button>
+    </div>
+    <div class="feedback" id="quiz-feedback"></div>
+  </div>
+</div>
+
+<div id="result-modal">
+  <div class="modal-card">
+    <div class="badge" id="result-emoji">🏅</div>
+    <h2 id="result-title" style="margin-bottom:8px; color:#ffd166;"></h2>
+    <p id="result-desc" style="color:#e2e8f0; margin-bottom:18px; line-height:1.6;"></p>
+    <button class="btn btn-primary" id="btn-restart">🔁 إعادة التحدي</button>
+    <button class="btn btn-secondary" id="btn-back">العودة للاستكشاف</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------- مشهد Three.js ---------- */
+  var container = $('canvas-container');
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 100);
+  var HOME = new THREE.Vector3(0, 3.2, 8.2);
+  camera.position.copy(HOME);
+  camera.lookAt(0, 0, 0);
+
+  var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.setClearColor(0x070b1a, 1);
+  container.appendChild(renderer.domElement);
+  scene.background = new THREE.Color(0x070b1a);
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.16));
+  var sunLight = new THREE.PointLight(0xfff1c1, 2.2, 50);
+  scene.add(sunLight);
+
+  var stars;
+  (function () {
+    var n = 900, p = new Float32Array(n * 3);
+    for (var i = 0; i < n; i++) {
+      var u = Math.random() * 2 - 1, t = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u), d = 45;
+      p[i * 3] = d * r * Math.cos(t); p[i * 3 + 1] = d * u; p[i * 3 + 2] = d * r * Math.sin(t);
+    }
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false }));
+    scene.add(stars);
+  })();
+  var systemGroup = new THREE.Group();
+  scene.add(systemGroup);
+
+  var sunC = document.createElement('canvas'); sunC.width = 512; sunC.height = 256;
+  var sxc = sunC.getContext('2d'); sxc.fillStyle = '#ffb300'; sxc.fillRect(0, 0, 512, 256);
+  for (var si = 0; si < 2500; si++) { sxc.fillStyle = Math.random() < 0.5 ? 'rgba(255,111,0,0.30)' : 'rgba(255,236,130,0.30)'; sxc.beginPath(); sxc.arc(Math.random() * 512, Math.random() * 256, 2 + Math.random() * 9, 0, 6.3); sxc.fill(); }
+  var sun = new THREE.Mesh(new THREE.SphereGeometry(0.95, 64, 48), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sunC) }));
+  systemGroup.add(sun);
+  var gc = document.createElement('canvas'); gc.width = gc.height = 256;
+  var gx = gc.getContext('2d'), gg = gx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  gg.addColorStop(0, 'rgba(255,245,210,1)'); gg.addColorStop(0.18, 'rgba(255,205,100,0.6)'); gg.addColorStop(0.5, 'rgba(255,140,40,0.16)'); gg.addColorStop(1, 'rgba(255,100,20,0)');
+  gx.fillStyle = gg; gx.fillRect(0, 0, 256, 256);
+  var glowMap = new THREE.CanvasTexture(gc);
+  [[3.4, 0.9], [7.5, 0.35]].forEach(function (g) {
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowMap, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: g[1] }));
+    sp.scale.set(g[0], g[0], 1); systemGroup.add(sp);
+  });
+
+  var R = 3.2;
+  var ring = new THREE.Mesh(new THREE.RingGeometry(R - 0.025, R + 0.025, 128), new THREE.MeshBasicMaterial({ color: 0x60a5fa, side: THREE.DoubleSide, transparent: true, opacity: 0.45 }));
+  ring.rotation.x = Math.PI / 2;
+  systemGroup.add(ring);
+  function makeLabel(text, w) {
+    var c = document.createElement('canvas'); c.width = 256; c.height = 96;
+    var x = c.getContext('2d'); x.font = '700 48px Cairo, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.lineWidth = 8; x.strokeStyle = 'rgba(0,0,0,.75)'; x.strokeText(text, 128, 48); x.fillStyle = '#fff'; x.fillText(text, 128, 48);
+    var s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
+    s.scale.set(w, w * 96 / 256, 1); s.renderOrder = 10; return s;
+  }
+  /* أسهم اتجاه حركة الأرض (عكس عقارب الساعة من الأعلى) */
+  [Math.PI / 4, 3 * Math.PI / 4, 5 * Math.PI / 4, 7 * Math.PI / 4].forEach(function (a) {
+    var cone = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.28, 12), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+    cone.position.set(Math.cos(a) * R, 0, -Math.sin(a) * R);
+    cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-Math.sin(a), 0, -Math.cos(a)).normalize());
+    systemGroup.add(cone);
+  });
+
+  var earthPivot = new THREE.Group();
+  systemGroup.add(earthPivot);
+  var tiltGroup = new THREE.Group();
+  tiltGroup.rotation.z = THREE.MathUtils.degToRad(23.5); /* القطب الشمالي نحو -X أي نحو الشمس في يونيو */
+  earthPivot.add(tiltGroup);
+
+  function earthTexture() {
+    var c = document.createElement('canvas'); c.width = 512; c.height = 256;
+    var x = c.getContext('2d');
+    x.fillStyle = '#1d4ed8'; x.fillRect(0, 0, 512, 256);
+    x.fillStyle = '#22c55e';
+    [[140,80,55,35,.2],[170,170,32,48,-.1],[290,85,65,38,0],[300,155,38,45,.1],[415,180,35,22,0]].forEach(function (e) {
+      x.beginPath(); x.ellipse(e[0], e[1], e[2], e[3], e[4], 0, Math.PI * 2); x.fill();
+    });
+    x.fillStyle = '#f8fafc'; x.fillRect(0, 0, 512, 18); x.fillRect(0, 238, 512, 18);
+    x.fillStyle = '#fde047'; x.fillRect(0, 126, 512, 4);
+    return new THREE.CanvasTexture(c);
+  }
+  var sunW = new THREE.Vector3();
+  function tiny(col) { var c = document.createElement('canvas'); c.width = c.height = 2; var x = c.getContext('2d'); x.fillStyle = col; x.fillRect(0, 0, 2, 2); return new THREE.CanvasTexture(c); }
+  var blkT = tiny('#000'), earthMat = new THREE.ShaderMaterial({
+    uniforms: { dayMap: { value: tiny('#1e5a96') }, nightMap: { value: blkT }, specMap: { value: blkT }, sunPos: { value: new THREE.Vector3() } },
+    vertexShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vP; void main(){ vUv = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 wp = modelMatrix * vec4(position, 1.0); vP = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }',
+    fragmentShader: [
+      'uniform sampler2D dayMap; uniform sampler2D nightMap; uniform sampler2D specMap; uniform vec3 sunPos;',
+      'varying vec2 vUv; varying vec3 vN; varying vec3 vP;',
+      'void main(){',
+      ' vec3 N = normalize(vN); vec3 L = normalize(sunPos - vP); vec3 V = normalize(cameraPosition - vP);',
+      ' float ndl = dot(N, L);',
+      ' vec3 day = texture2D(dayMap, vUv).rgb; vec3 night = texture2D(nightMap, vUv).rgb; float water = texture2D(specMap, vUv).r;',
+      ' float lit = smoothstep(-0.08, 0.25, ndl);',
+      ' vec3 dayCol = day * (0.05 + max(ndl, 0.0) * 1.1);',
+      ' float tw = smoothstep(-0.2, 0.0, ndl) * (1.0 - smoothstep(0.0, 0.25, ndl));',
+      ' dayCol += vec3(1.0, 0.45, 0.2) * tw * 0.25 * day;',
+      ' vec3 H = normalize(L + V); float spec = pow(max(dot(N, H), 0.0), 70.0) * water * max(ndl, 0.0) * 0.9;',
+      ' vec3 col = mix(night * 1.3 + day * 0.02, dayCol, lit) + vec3(1.0, 0.95, 0.85) * spec;',
+      ' float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0);',
+      ' col += vec3(0.25, 0.5, 1.0) * rim * 0.55 * (0.15 + max(ndl + 0.25, 0.0));',
+      ' gl_FragColor = vec4(col, 1.0);',
+      '}'
+    ].join('\n')
+  });
+  var earth = new THREE.Mesh(new THREE.SphereGeometry(0.62, 96, 64), earthMat);
+  var clouds = new THREE.Mesh(new THREE.SphereGeometry(0.635, 64, 48), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x05070a, transparent: true, opacity: 0.92, depthWrite: false, alphaMap: blkT }));
+  clouds.renderOrder = 2; tiltGroup.add(clouds);
+  var atmo = new THREE.Mesh(new THREE.SphereGeometry(0.73, 48, 32), new THREE.ShaderMaterial({
+    vertexShader: 'varying vec3 vNormal; void main(){ vNormal = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec3 vNormal; void main(){ float i = pow(max(0.65 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 0.0), 3.0); gl_FragColor = vec4(0.3, 0.6, 1.0, 1.0) * i * 0.45; }',
+    side: THREE.BackSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false
+  }));
+  atmo.renderOrder = 3; tiltGroup.add(atmo);
+
+  /* ضوضاء متكررة ثلاثية الأبعاد لرسم ضواحي القارات والغيوم */
+  function hash(x, y, z) { var h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return h - Math.floor(h); }
+  function vnoise(x, y, z) {
+    var xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = x - xi, yf = y - yi, zf = z - zi;
+    var u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+    var a = hash(xi, yi, zi), b = hash(xi + 1, yi, zi), c = hash(xi, yi + 1, zi), d = hash(xi + 1, yi + 1, zi);
+    var e = hash(xi, yi, zi + 1), f = hash(xi + 1, yi, zi + 1), g = hash(xi, yi + 1, zi + 1), h = hash(xi + 1, yi + 1, zi + 1);
+    var y1 = (a + (b - a) * u) + ((c + (d - c) * u) - (a + (b - a) * u)) * v, y2 = (e + (f - e) * u) + ((g + (h - g) * u) - (e + (f - e) * u)) * v;
+    return y1 + (y2 - y1) * w;
+  }
+  function fbm(x, y, z, o) { var s = 0, a = 0.5, f = 1; for (var i = 0; i < o; i++) { s += a * vnoise(x * f, y * f, z * f); f *= 2; a *= 0.5; } return s; }
+  function buildEarth() {
+    var W = 768, H = 384, x, y;
+    var polys = [
+      [[-168,66],[-156,71],[-125,70],[-95,72],[-80,70],[-65,62],[-56,52],[-66,44],[-76,36],[-81,31],[-80,25],[-88,30],[-97,27],[-97,19],[-88,21],[-84,15],[-80,8],[-85,10],[-93,15],[-105,20],[-115,30],[-124,40],[-125,48],[-135,58],[-150,60],[-165,60]],
+      [[-55,60],[-45,60],[-20,70],[-20,82],[-45,83],[-65,80],[-58,70]],
+      [[-80,9],[-72,12],[-62,10],[-52,5],[-50,0],[-35,-5],[-39,-15],[-48,-26],[-58,-38],[-65,-45],[-68,-55],[-74,-52],[-73,-40],[-71,-25],[-70,-18],[-76,-14],[-81,-5],[-80,0]],
+      [[-10,36],[-9,43],[-2,48],[5,52],[10,56],[20,58],[30,70],[60,70],[100,78],[140,72],[170,68],[180,66],[160,58],[155,50],[140,45],[130,35],[122,40],[121,31],[118,24],[108,20],[106,10],[100,13],[104,1],[98,8],[93,20],[88,22],[80,15],[77,8],[72,20],[67,25],[58,25],[56,27],[50,30],[48,29],[56,24],[59,22],[52,15],[43,13],[35,28],[34,31],[36,36],[27,37],[26,40],[23,38],[20,40],[16,38],[12,44],[8,44],[3,43],[-1,37],[-6,36]],
+      [[-17,21],[-10,30],[-6,36],[10,37],[20,32],[32,31],[34,28],[43,12],[51,12],[42,-2],[40,-15],[35,-25],[27,-34],[20,-35],[17,-30],[12,-17],[9,-1],[9,4],[-8,4],[-17,14]],
+      [[114,-22],[122,-18],[130,-12],[137,-12],[142,-11],[146,-19],[153,-26],[150,-37],[140,-38],[132,-32],[115,-34]],
+      [[-5,50],[2,51],[-2,58],[-6,57]], [[130,32],[140,36],[142,44],[140,42],[136,35]], [[44,-25],[50,-15],[47,-13]],
+      [[95,5],[106,-6],[104,-6],[95,3]], [[109,2],[118,7],[119,-3],[110,-3]], [[172,-35],[178,-38],[174,-41],[168,-46],[170,-43]]
+    ];
+    var mc = document.createElement('canvas'); mc.width = W; mc.height = H;
+    var mx = mc.getContext('2d'); mx.fillStyle = '#000'; mx.fillRect(0, 0, W, H); mx.fillStyle = '#fff';
+    polys.forEach(function (pl) { mx.beginPath(); pl.forEach(function (q, k) { var px = (q[0] + 180) / 360 * W, py = (90 - q[1]) / 180 * H; if (k) mx.lineTo(px, py); else mx.moveTo(px, py); }); mx.closePath(); mx.fill(); });
+    mx.fillRect(0, H * 156 / 180, W, H);
+    var m = mx.getImageData(0, 0, W, H).data;
+    function mk() { var c = document.createElement('canvas'); c.width = W; c.height = H; var cx = c.getContext('2d'); return { c: c, cx: cx, d: cx.createImageData(W, H) }; }
+    var D1 = mk(), N1 = mk(), S1 = mk(), C1 = mk();
+    for (y = 0; y < H; y++) {
+      var lat = Math.PI / 2 - (y + 0.5) / H * Math.PI, cl = Math.cos(lat), sl = Math.sin(lat), al = Math.abs(lat * 57.2958);
+      for (x = 0; x < W; x++) {
+        var lon = (x + 0.5) / W * 2 * Math.PI - Math.PI, px = cl * Math.cos(lon), pz = cl * Math.sin(lon);
+        var n = fbm(px * 5 + 3, sl * 5 + 7, pz * 5 + 1, 3), n2 = fbm(px * 5 + 11, sl * 5 + 2, pz * 5 + 9, 3);
+        var sx = Math.min(W - 1, Math.max(0, Math.round(x + (n - 0.45) * 22))), sy = Math.min(H - 1, Math.max(0, Math.round(y + (n2 - 0.45) * 22)));
+        var land = m[(sy * W + sx) * 4] > 127, e = fbm(px * 9, sl * 9, pz * 9, 4);
+        var r, g, b, w = 0, nr = 0, ng = 0, nb = 0;
+        if (land) {
+          if (al > 70 || lat < -1.15) { r = 232 + e * 20; g = r; b = r + 3; }
+          else {
+            if (al > 12 && al < 36 && n2 < 0.46) { r = 205; g = 170; b = 115; } else if (al > 58) { r = 140; g = 150; b = 125; } else if (al < 12) { r = 30; g = 95; b = 40; } else { r = 70; g = 120; b = 55; }
+            var sh = 0.7 + e * 0.7; r *= sh; g *= sh; b *= sh;
+            if (e > 0.62) { var k = Math.min(1, (e - 0.62) * 6); r += (130 - r) * k; g += (115 - g) * k; b += (100 - b) * k; if (e > 0.72 && al > 25) { r = g = b = 240; } }
+            if (al < 62 && lat > -0.85 && e > 0.6) { var v = Math.min(1, (e - 0.6) * 8); nr = 255 * v; ng = 190 * v; nb = 110 * v; }
+          }
+        } else {
+          var coast = m[(sy * W + Math.min(W - 1, sx + 6)) * 4] > 127 || m[(sy * W + Math.max(0, sx - 6)) * 4] > 127 || m[(Math.min(H - 1, sy + 6) * W + sx) * 4] > 127 || m[(Math.max(0, sy - 6) * W + sx) * 4] > 127;
+          r = 8 + n * 20; g = 45 + n * 40; b = 105 + n * 50; w = 255;
+          if (coast) { r = 25; g = 120; b = 165; }
+          if (al > 74 + (n - 0.45) * 20) { r = g = b = 232; w = 0; }
+        }
+        var cv = fbm(px * 3.2 + 20, sl * 3.2 + 5, pz * 3.2 + 14, 4), cc = Math.min(1, Math.max(0, (cv - 0.46) * 4.5)) * 255, i = (y * W + x) * 4;
+        D1.d.data[i] = r; D1.d.data[i + 1] = g; D1.d.data[i + 2] = b; D1.d.data[i + 3] = 255;
+        N1.d.data[i] = nr; N1.d.data[i + 1] = ng; N1.d.data[i + 2] = nb; N1.d.data[i + 3] = 255;
+        S1.d.data[i] = w; S1.d.data[i + 1] = w; S1.d.data[i + 2] = w; S1.d.data[i + 3] = 255;
+        C1.d.data[i] = cc; C1.d.data[i + 1] = cc; C1.d.data[i + 2] = cc; C1.d.data[i + 3] = 255;
+      }
+    }
+    [D1, N1, S1, C1].forEach(function (o) { o.cx.putImageData(o.d, 0, 0); });
+    var aniso = renderer.capabilities.getMaxAnisotropy();
+    function tx(o) { var t = new THREE.CanvasTexture(o.c); t.anisotropy = aniso; return t; }
+    earthMat.uniforms.dayMap.value = tx(D1); earthMat.uniforms.nightMap.value = tx(N1); earthMat.uniforms.specMap.value = tx(S1);
+    clouds.material.alphaMap = tx(C1); clouds.material.needsUpdate = true;
+  }
+  setTimeout(buildEarth, 40);
+  tiltGroup.add(earth);
+  tiltGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.9, 12), new THREE.MeshBasicMaterial({ color: 0x38bdf8 })));
+  var nLab = makeLabel('القطب الشمالي', 1.1); nLab.position.set(0, 1.25, 0); tiltGroup.add(nLab);
+  var sLab = makeLabel('القطب الجنوبي', 1.1); sLab.position.set(0, -1.25, 0); tiltGroup.add(sLab);
+  var sunLab = makeLabel('الشمس', 0.9); sunLab.position.set(0, 1.5, 0); systemGroup.add(sunLab);
+
+  var pinGroup = new THREE.Group();
+  var pinHead = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+  pinHead.position.y = 0.14;
+  pinGroup.add(pinHead, new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.01, 0.18, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })));
+  tiltGroup.add(pinGroup);
+
+  var rayMat = new THREE.LineBasicMaterial({ color: 0xfde047 });
+  var rays = [];
+  [-1, 0, 1].forEach(function (i) {
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    var line = new THREE.Line(g, rayMat);
+    line.frustumCulled = false; /* يمنع اختفاء الأشعة */
+    systemGroup.add(line);
+    rays.push({ line: line, y: i * 0.28 });
+  });
+
+  /* ---------- البيانات ---------- */
+  var stations = [
+    { name: 'يونيو',   angle: 0,                 north: 'summer', south: 'winter', hint: 'النصف الشمالي يميل نحو الشمس.' },
+    { name: 'سبتمبر',  angle: Math.PI / 2,       north: 'autumn', south: 'spring', hint: 'الأشعة عمودية على خط الاستواء (اعتدال).' },
+    { name: 'ديسمبر',  angle: Math.PI,           north: 'winter', south: 'summer', hint: 'النصف الجنوبي يميل نحو الشمس.' },
+    { name: 'مارس',    angle: 3 * Math.PI / 2,   north: 'spring', south: 'autumn', hint: 'الأشعة عمودية على خط الاستواء (اعتدال).' }
+  ];
+  var seasonNames = { summer: 'الصيف ☀️', winter: 'الشتاء ❄️', spring: 'الربيع 🌸', autumn: 'الخريف 🍂' };
+
+  var cur = 0, hemi = 'north', mode = 'explore';
+  var round = 0, total = 5, score = 0, locked = false, timer = null, lastKey = '';
+
+  function updatePin() {
+    var n = hemi === 'north';
+    pinGroup.position.set(0, n ? 0.34 : -0.34, 0.52);
+    pinGroup.rotation.x = n ? Math.PI / 3 : 2 * Math.PI / 3;
+    $('pin-north').classList.toggle('active', n);
+    $('pin-south').classList.toggle('active', !n);
+  }
+  function updateRays() {
+    var p = earthPivot.position;
+    rays.forEach(function (r) {
+      var a = r.line.geometry.attributes.position.array;
+      a[0] = 0; a[1] = r.y; a[2] = 0; a[3] = p.x; a[4] = r.y; a[5] = p.z;
+      r.line.geometry.attributes.position.needsUpdate = true;
+    });
+  }
+  function tiltState(i, h) {
+    var a = stations[i].angle, ex = Math.cos(a) * R, ez = -Math.sin(a) * R;
+    var L = Math.sqrt(ex * ex + ez * ez);
+    var d = -Math.sin(THREE.MathUtils.degToRad(23.5)) * (-ex / L); /* جداء محور الشمال مع اتجاه الشمس */
+    if (h === 'south') d = -d;
+    return d > 0.2 ? 'toward' : d < -0.2 ? 'away' : 'side';
+  }
+  function explain(i, h) {
+    var label = h === 'north' ? 'النصف الشمالي' : 'النصف الجنوبي';
+    var s = tiltState(i, h);
+    if (s === 'toward') return label + ' يميل نحو الشمس ← أشعة أكثر تعامدًا ونهار أطول.';
+    if (s === 'away') return label + ' يميل بعيدًا عن الشمس ← أشعة مائلة ونهار أقصر.';
+    return 'الميل جانبي (لا نحو الشمس ولا بعيدًا). ' + (stations[i][h] === 'spring'
+      ? 'الأرض تتجه نحو وضع يميل فيه ' + label + ' نحو الشمس.'
+      : 'الأرض تتجه نحو وضع يبتعد فيه ' + label + ' عن الشمس.');
+  }
+  function updateInfo() {
+    var st = stations[cur];
+    var label = hemi === 'north' ? 'النصف الشمالي' : 'النصف الجنوبي';
+    $('explore-info').innerHTML = explain(cur, hemi) + '<br>' + label + ': <strong>' + seasonNames[st[hemi]] + '</strong>';
+  }
+  function setStation(i) {
+    cur = i;
+    var a = stations[i].angle;
+    earthPivot.position.set(Math.cos(a) * R, 0, -Math.sin(a) * R);
+    updateRays();
+    Array.prototype.forEach.call($('station-chips').children, function (b, k) { b.classList.toggle('active', k === i); });
+    updateInfo();
+  }
+  function setHemi(h) { hemi = h; updatePin(); updateInfo(); }
+
+  /* ---------- التحدي ---------- */
+  function setMode(m) {
+    mode = m;
+    clearTimeout(timer);
+    $('tab-explore').classList.toggle('active', m === 'explore');
+    $('tab-quiz').classList.toggle('active', m === 'quiz');
+    $('explore-controls').classList.toggle('hidden', m !== 'explore');
+    $('quiz-controls').classList.toggle('hidden', m !== 'quiz');
+    if (m === 'quiz') restartQuiz();
+    else { $('score-pill').textContent = '🧭 وضع الاستكشاف'; setStation(cur); setHemi(hemi); }
+  }
+  function restartQuiz() {
+    clearTimeout(timer);
+    $('result-modal').style.display = 'none';
+    round = 0; score = 0;
+    nextQuestion();
+  }
+  function nextQuestion() {
+    if (mode !== 'quiz') return;
+    locked = false;
+    var fb = $('quiz-feedback'); fb.className = 'feedback'; fb.textContent = '';
+    if (round >= total) {
+      var pct = Math.round(score / total * 100), ok = pct >= 80;
+      $('result-emoji').textContent = ok ? '🏅' : '💪';
+      $('result-title').textContent = ok ? 'خبير الفصول!' : 'حاول مرة أخرى';
+      $('result-desc').textContent = ok
+        ? 'أحسنت! حققت ' + score + ' من ' + total + ' (' + pct + '%) وتجاوزت شرط الإتقان (80% فأكثر).'
+        : 'حصلت على ' + score + ' من ' + total + ' (' + pct + '%). تذكّر: النصف الذي يميل نحو الشمس يكون في الصيف.';
+      $('result-modal').style.display = 'flex';
+      return;
+    }
+    round++;
+    var s, h, key;
+    do { s = Math.floor(Math.random() * 4); h = Math.random() < 0.5 ? 'north' : 'south'; key = s + h; } while (key === lastKey);
+    lastKey = key;
+    setStation(s); setHemi(h);
+    $('score-pill').textContent = 'جولة ' + round + '/' + total + ' | النتيجة: ' + score;
+    $('quiz-question').innerHTML = 'الدبوس الأحمر في <strong>' + (h === 'north' ? 'النصف الشمالي' : 'النصف الجنوبي') + '</strong>. لاحظ اتجاه ميل المحور بالنسبة للشمس (واستعن بأسهم حركة الأرض) ← ما الفصل السائد؟';
+  }
+  function answer(choice) {
+    if (locked || mode !== 'quiz') return;
+    locked = true;
+    var correct = stations[cur][hemi], fb = $('quiz-feedback');
+    if (choice === correct) { score++; fb.className = 'feedback ok'; fb.textContent = '✅ إجابة صحيحة! ' + explain(cur, hemi) + ' (' + stations[cur].name + ')'; }
+    else { fb.className = 'feedback bad'; fb.textContent = '❌ الإجابة الصحيحة: ' + seasonNames[correct] + '. ' + explain(cur, hemi) + ' (' + stations[cur].name + ')'; }
+    $('score-pill').textContent = 'جولة ' + round + '/' + total + ' | النتيجة: ' + score;
+    timer = setTimeout(nextQuestion, 1700);
+  }
+
+  /* ---------- الكاميرا ---------- */
+  var video = $('camera-feed'), stream = null, facing = 'environment';
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.style.display = 'block';
+    setTimeout(function () { t.style.display = 'none'; }, 6000);
+  }
+  function spaceBg() {
+    if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+    stream = null; video.style.display = 'none'; stars.visible = true;
+    renderer.setClearColor(0x070b1a, 1);
+    scene.background = new THREE.Color(0x070b1a);
+  }
+  async function getStream() {
+    var tries = [
+      { video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+      { video: { facingMode: facing }, audio: false },
+      { video: true, audio: false }
+    ];
+    var err;
+    for (var i = 0; i < tries.length; i++) {
+      try { return await navigator.mediaDevices.getUserMedia(tries[i]); } catch (e) { err = e; if (e && e.name === 'NotAllowedError') break; }
+    }
+    throw err;
+  }
+  async function startCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      toast('المتصفح لا يدعم الكاميرا هنا. افتح الرابط في Safari أو Chrome مباشرة (HTTPS).');
+      spaceBg(); return;
+    }
+    try {
+      if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+      stream = await getStream();
+      video.srcObject = stream;
+      video.style.display = 'block';
+      try { await video.play(); } catch (e) {}
+      renderer.setClearColor(0x000000, 0); stars.visible = false;
+      scene.background = null;
+    } catch (e) {
+      var n = e && e.name;
+      toast(n === 'NotAllowedError' ? 'تم رفض إذن الكاميرا. اسمح به من إعدادات المتصفح، أو افتح الصفحة في تبويب مستقل.'
+          : n === 'NotFoundError' ? 'لا توجد كاميرا في هذا الجهاز.'
+          : 'تعذّر تشغيل الكاميرا، تم التحويل للخلفية الفضائية.');
+      spaceBg();
+    }
+  }
+
+  /* ---------- الأحداث ---------- */
+  /* ---------- رؤية 360° ---------- */
+  var view360 = false, gyroOn = false, gyroReq = false, alpha0 = null, lastAlpha = 0, dragYaw = 0, dragPitch = 0;
+  var D = Math.PI / 180, devQ = new THREE.Quaternion(), yawQ = new THREE.Quaternion(), q0 = new THREE.Quaternion();
+  var q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
+  var zee = new THREE.Vector3(0, 0, 1), yAxis = new THREE.Vector3(0, 1, 0), eu = new THREE.Euler();
+  function onOrient(e) {
+    if (e.alpha == null || e.beta == null) return;
+    lastAlpha = e.alpha;
+    if (alpha0 === null) alpha0 = e.alpha;
+    var o = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * D;
+    eu.set(e.beta * D, (e.alpha - alpha0) * D, -e.gamma * D, 'YXZ');
+    devQ.setFromEuler(eu); devQ.multiply(q1); devQ.multiply(q0.setFromAxisAngle(zee, -o));
+    gyroOn = true;
+  }
+  async function askGyro() {
+    var ok = true;
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      try { ok = (await DeviceOrientationEvent.requestPermission()) === 'granted'; } catch (e) { ok = false; }
+    }
+    if (ok) {
+      addEventListener('deviceorientation', onOrient);
+      setTimeout(function () { if (view360 && !gyroOn) toast('لم تصل بيانات حركة الجهاز. اسحب بإصبعك لتدوير الرؤية 360°.'); }, 2500);
+    } else toast('تعذّر الوصول لمستشعر الحركة. اسحب بإصبعك لتدوير الرؤية 360°.');
+  }
+  function set360(on) {
+    view360 = on;
+    $('btn-360').style.background = on ? '#2563eb' : '';
+    if (on) {
+      camera.position.set(0, 0, 0);
+      systemGroup.position.set(0, 0.4, -10);
+      systemGroup.rotation.set(0.55, 0, 0);
+      sunLight.position.copy(systemGroup.position);
+      dragYaw = 0; dragPitch = 0;
+      if (!gyroReq) { gyroReq = true; askGyro(); }
+    } else {
+      systemGroup.position.set(0, 0, 0); systemGroup.rotation.set(0, 0, 0);
+      sunLight.position.set(0, 0, 0);
+      camera.position.copy(HOME); camera.lookAt(0, 0, 0);
+    }
+  }
+  function updateCam() {
+    if (!view360) return;
+    if (gyroOn) { yawQ.setFromAxisAngle(yAxis, dragYaw); camera.quaternion.copy(yawQ).multiply(devQ); }
+    else camera.rotation.set(dragPitch, dragYaw, 0, 'YXZ');
+  }
+  $('btn-360').onclick = function () { set360(!view360); };
+  $('btn-cam').onclick = function () { $('start-overlay').classList.add('hidden'); startCamera(); set360(true); };
+  $('btn-space').onclick = function () { $('start-overlay').classList.add('hidden'); spaceBg(); };
+  $('btn-switch').onclick = function () { facing = facing === 'environment' ? 'user' : 'environment'; startCamera(); };
+  $('btn-reset').onclick = function () { if (view360) { alpha0 = gyroOn ? lastAlpha : null; dragYaw = 0; dragPitch = 0; return; } systemGroup.rotation.set(0, 0, 0); camera.position.copy(HOME); camera.lookAt(0, 0, 0); };
+  $('tab-explore').onclick = function () { setMode('explore'); };
+  $('tab-quiz').onclick = function () { setMode('quiz'); };
+  $('pin-north').onclick = function () { setHemi('north'); };
+  $('pin-south').onclick = function () { setHemi('south'); };
+  Array.prototype.forEach.call($('station-chips').children, function (b) { b.onclick = function () { setStation(+b.dataset.i); }; });
+  Array.prototype.forEach.call($('answer-chips').children, function (b) { b.onclick = function () { answer(b.dataset.a); }; });
+  $('btn-restart').onclick = restartQuiz;
+  $('btn-back').onclick = function () { $('result-modal').style.display = 'none'; setMode('explore'); };
+
+  var drag = false, px = 0, py = 0;
+  container.addEventListener('pointerdown', function (e) { drag = true; px = e.clientX; py = e.clientY; });
+  addEventListener('pointerup', function () { drag = false; });
+  addEventListener('pointercancel', function () { drag = false; });
+  addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    if (view360) { dragYaw += (e.clientX - px) * 0.005; dragPitch = Math.max(-1.2, Math.min(1.2, dragPitch + (e.clientY - py) * 0.005)); }
+    else systemGroup.rotation.y += (e.clientX - px) * 0.008;
+    if (!view360) systemGroup.rotation.x = Math.max(-0.7, Math.min(0.9, systemGroup.rotation.x + (e.clientY - py) * 0.006));
+    px = e.clientX; py = e.clientY;
+  });
+  addEventListener('resize', function () {
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+
+  setStation(0); setHemi('north');
+  (function loop() {
+    requestAnimationFrame(loop);
+    earth.rotation.y += 0.008; clouds.rotation.y += 0.0095; sun.rotation.y += 0.003; sun.getWorldPosition(sunW); earthMat.uniforms.sunPos.value.copy(sunW); updateCam();
+    renderer.render(scene, camera);
+  })();
+})();
+</script>
+</body>
+</html>
